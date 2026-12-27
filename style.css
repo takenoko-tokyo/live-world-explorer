@@ -58,3 +58,8 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 .info-details a{width:fit-content;padding:4px 0}
 .tile-buttons{flex-wrap:wrap}
 @media(max-width:1024px){.info{gap:4px;padding:6px 8px}.info-main{flex-basis:130px}.tile-buttons button{padding:4px 7px}}
+
+.catalog-order-row{display:flex;align-items:center;gap:8px;min-width:0}
+.catalog-order-row span{font-size:12px;white-space:nowrap}
+.catalog-order-row select{flex:1;min-width:0;width:100%;min-height:36px}
+@media(max-width:1024px){.catalog-order-row select{min-height:44px}}

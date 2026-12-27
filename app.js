@@ -30,10 +30,42 @@ const regions={asia:["中国","台湾","韓国","タイ","香港","シンガポ�
 function matchesRegion(c,region){return !region|| (region==="jp"?c.country==="日本":region==="other"?c.country!=="日本":(regions[region]||[]).includes(c.country))}
 function updateCountries(){let select=$("country"),prior=select.value,region=$("region").value;let countries=[...new Set(cameras.filter(c=>matchesRegion(c,region)).map(c=>c.country))].sort((a,b)=>a.localeCompare(b,"ja"));select.replaceChildren();let all=el("option","","すべての国・地域");all.value="";select.append(all);for(let c of countries){let o=el("option","",c);o.value=c;select.append(o)}select.value=region!=="jp"&&countries.includes(prior)?prior:"";select.hidden=region==="jp";updateJapanFilters();}
 function filtered(){let q=$("search").value.trim().toLowerCase(),cat=$("category").value,region=$("region").value,country=$("country").value;return cameras.filter(c=>dayMatch(c)&&channelMatch(c)&&searchCamera(c,q)&&(!cat||String(c.cat)===cat)&&matchesRegion(c,region)&&domesticMatch(c)&&(!country||c.country===country)&&(!favoriteOnly||favorites.has(c.id)))}
+// Catalog order is a device-local preference, independent of tour order and Firebase.
+const CATALOG_ORDERS=["random","jp","overseas","region","new","favorite","original"];
+let catalogOrder=store.get("catalogOrder","random");
+if(!CATALOG_ORDERS.includes(catalogOrder))catalogOrder="random";
+const shuffledIds=cameras.map(c=>c.id);
+for(let i=shuffledIds.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[shuffledIds[i],shuffledIds[j]]=[shuffledIds[j],shuffledIds[i]]}
+if(shuffledIds.length>1&&shuffledIds[0]===store.get("lastStartupCamera",""))[shuffledIds[0],shuffledIds[1]]=[shuffledIds[1],shuffledIds[0]];
+const sessionRank=new Map(shuffledIds.map((id,i)=>[id,i]));
+function orderedCameras(rows,mode=catalogOrder){
+ // Newly registered or synced IDs get a rank once, without shuffling existing IDs.
+ for(const c of cameras)if(!sessionRank.has(c.id))sessionRank.set(c.id,sessionRank.size);
+ const rank=c=>sessionRank.get(c.id)??Number.MAX_SAFE_INTEGER;
+ const byRandom=(a,b)=>rank(a)-rank(b);
+ const index=new Map(cameras.map((c,i)=>[c.id,i]));
+ const byRegistration=(a,b)=>(index.get(a.id)??0)-(index.get(b.id)??0);
+ const prefRank=c=>{let p=cameraPrefectures(c).map(p=>JP_PREFS.indexOf(p)).filter(i=>i>=0);return p.length?Math.min(...p):JP_PREFS.length};
+ const jp=c=>c.country==="日本"?0:1;
+ return [...rows].sort((a,b)=>{
+  switch(mode){
+   case "jp":return jp(a)-jp(b)||byRandom(a,b);
+   case "overseas":return jp(b)-jp(a)||byRandom(a,b);
+   case "region":return a.country.localeCompare(b.country,"ja")||(a.country==="日本"?prefRank(a)-prefRank(b):String(a.city).localeCompare(String(b.city),"ja"))||a.name.localeCompare(b.name,"ja")||byRegistration(a,b);
+   case "new":return byRegistration(b,a);
+   case "favorite":return Number(favorites.has(b.id))-Number(favorites.has(a.id))||byRandom(a,b);
+   case "original":return byRegistration(a,b);
+   default:return byRandom(a,b);
+  }
+ });
+}
+function startupCamera(){const c=orderedCameras(cameras,"random")[0];if(c)store.set("lastStartupCamera",c.id);return c}
+$("catalog-order").value=catalogOrder;
+$("catalog-order").onchange=()=>{const v=$("catalog-order").value;catalogOrder=CATALOG_ORDERS.includes(v)?v:"random";$("catalog-order").value=catalogOrder;store.set("catalogOrder",catalogOrder);$("results").scrollTop=0;renderList()};
 function updateFavorite(c){if(favorites.has(c.id))favorites.delete(c.id);else favorites.add(c.id);store.set("favorites",[...favorites]);renderList();slots.forEach(s=>{s.fav.textContent=favorites.has(s.camera.id)?"★":"☆";s.fav.classList.toggle("on",favorites.has(s.camera.id))})}
 function renderList(){
  const list=$("results"), prior=list.scrollTop; list.replaceChildren();
- let arr=filtered();$("count").textContent=cameras.length+" カメラ候補";$("list-empty").hidden=arr.length>0;$("result-count").textContent=arr.length+" 件 ／ 全 "+cameras.length+" 件";
+ let arr=orderedCameras(filtered());$("count").textContent=cameras.length+" カメラ候補";$("list-empty").hidden=arr.length>0;$("result-count").textContent=arr.length+" 件 ／ 全 "+cameras.length+" 件";
  for(let c of arr){let row=el("div","camera"+(slots[active]?.camera.id===c.id?" active":""));
   let im=el("img","thumb");im.src="https://i.ytimg.com/vi/"+c.id+"/mqdefault.jpg";im.alt="";im.loading="lazy";im.onerror=()=>im.style.visibility="hidden";
   let b=btn("",()=>{setCamera(active,c);if(innerWidth<=1024)$("catalog").classList.remove("open")},"camera-copy");
@@ -77,7 +109,7 @@ const failed=new Set();
 function skipFailed(s){failed.add(s.camera.id);let ix=slots.indexOf(s);if(ix<0)return;setTimeout(()=>{if(tour&&slots[ix]===s){let c=choose(ix,1,true,true);if(c)setCamera(ix,c);else{stopTour();toast("再生可能な候補を確認してください")}}},1500)}
 window.onYouTubeIframeAPIReady=()=>{api=true;slots.forEach(attach)};
 let script=el("script");script.src="https://www.youtube.com/iframe_api";script.async=true;script.onerror=()=>slots.forEach(s=>status(s,"プレイヤーで配信状態を確認"));document.head.append(script);
-function choose(i,dir=1,random=false,skip=false){let a=filtered();if(skip)a=a.filter(c=>!failed.has(c.id));let current=slots[i]?.camera.id,occupied=new Set(slots.filter((s,j)=>j!==i).map(s=>s.camera.id));let avoid=a.filter(c=>c.id!==current&&!occupied.has(c.id));if(!avoid.length)avoid=a.filter(c=>c.id!==current);if(!avoid.length)return null;if(random){if($("order").value==="smart"){let fresh=avoid.filter(c=>!recent.includes(c.id));if(fresh.length)avoid=fresh;let daylight=avoid.filter(c=>{let h=localHour(c);return h>=7&&h<18});if(daylight.length&&channel!=="night"&&Math.random()<0.7)avoid=daylight}return avoid[Math.floor(Math.random()*avoid.length)]}let start=a.findIndex(c=>c.id===current);for(let j=1;j<=a.length;j++){let ix=(start<0?(dir>0?j-1:a.length-j):(start+j*dir+a.length*2)%a.length);let c=a[ix];if(avoid.includes(c))return c}return avoid[0]}
+function choose(i,dir=1,random=false,skip=false){let a=orderedCameras(filtered());if(skip)a=a.filter(c=>!failed.has(c.id));let current=slots[i]?.camera.id,occupied=new Set(slots.filter((s,j)=>j!==i).map(s=>s.camera.id));let avoid=a.filter(c=>c.id!==current&&!occupied.has(c.id));if(!avoid.length)avoid=a.filter(c=>c.id!==current);if(!avoid.length)return null;if(random){if($("order").value==="smart"){let fresh=avoid.filter(c=>!recent.includes(c.id));if(fresh.length)avoid=fresh;let daylight=avoid.filter(c=>{let h=localHour(c);return h>=7&&h<18});if(daylight.length&&channel!=="night"&&Math.random()<0.7)avoid=daylight}return avoid[Math.floor(Math.random()*avoid.length)]}let start=a.findIndex(c=>c.id===current);for(let j=1;j<=a.length;j++){let ix=(start<0?(dir>0?j-1:a.length-j):(start+j*dir+a.length*2)%a.length);let c=a[ix];if(avoid.includes(c))return c}return avoid[0]}
 function move(dir,random=false){const c=choose(active,dir,random);if(c)setCamera(active,c);else toast("切り替え先のカメラがありません")}
 function setLayout(n){layout=n;active=Math.min(active,n-1);while(slots.length>n){let s=slots.pop();destroy(s);s.tile.remove()}while(slots.length<n){let i=slots.length;setCamera(i,choose(i,1,false)||cameras[i%cameras.length])}$("view").className="view layout"+n;document.querySelectorAll("[data-layout]").forEach(b=>b.classList.toggle("active",+b.dataset.layout===n));selectSlot(active)}
 function clock(){for(let s of slots)s.clock.textContent=localInfo(s.camera)}
@@ -108,7 +140,7 @@ setInterval(()=>{if($("day-filter").value||channel==="night")renderList()},60000
 $("history-open").onclick=()=>{showHistory();$("history-dialog").showModal()};$("history-close").onclick=()=>$("history-dialog").close();
 $("history-clear").onclick=()=>{history=[];store.set("history",history);showHistory()};
 $("preset-open").onclick=()=>{showPresets();$("preset-dialog").showModal()};$("preset-close").onclick=()=>$("preset-dialog").close();$("preset-save").onclick=savePreset;
-updateCountries();refreshChannels();setCamera(0,cameras[0]);renderList();
+updateCountries();refreshChannels();setCamera(0,startupCamera());renderList();
 if("serviceWorker"in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).catch(()=>{});
 
 window.lweApplySync=(k,v)=>{if(k==="favorites"){favorites=new Set(v);slots.forEach(s=>{s.fav.textContent=favorites.has(s.camera.id)?"★":"☆";s.fav.classList.toggle("on",favorites.has(s.camera.id))})}if(k==="custom"){custom=v;cameras=[...new Map([...seed,...custom].map(c=>[c.id,c])).values()];updateCountries()}if(k==="channels"){channels=v;refreshChannels()}if(k==="history"){history=v;if($("history-dialog").open)showHistory()}if(k==="presets"){presets=v;if($("preset-dialog").open)showPresets()}renderList()};

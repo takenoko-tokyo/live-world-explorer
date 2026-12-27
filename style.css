@@ -48,3 +48,13 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 
 /* Android / narrow touch screens */
 @media(max-width:600px){#sync-dialog{width:min(94vw,420px);max-height:85dvh;overflow:auto}#sync-dialog input{width:100%;font-size:16px}#sync-dialog button,#sync-open{min-height:44px}header .headright{flex-wrap:wrap} }
+
+/* Compact camera information; details never affect the player lifecycle. */
+.info{flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px}
+.info-main{flex:1 1 155px;min-width:0}
+.info-main .status{display:block;font-size:11px;line-height:1.4}
+.info-details{flex:1 0 100%;min-width:0;display:grid;gap:4px;padding:8px 0 2px;border-top:1px solid var(--edge)}
+.info-details[hidden]{display:none!important}
+.info-details a{width:fit-content;padding:4px 0}
+.tile-buttons{flex-wrap:wrap}
+@media(max-width:1024px){.info{gap:4px;padding:6px 8px}.info-main{flex-basis:130px}.tile-buttons button{padding:4px 7px}}

@@ -45,18 +45,23 @@ function renderList(){
 function status(s,txt,cls=""){s.status.textContent=txt;s.status.className="status "+cls}
 function destroy(s){if(!s)return;clearTimeout(s.wait);s.dead=true;try{s.player?.destroy()}catch{}}
 function selectSlot(i){if(i<0||i>=slots.length)return;active=i;slots.forEach((s,j)=>{s.tile.classList.toggle("active",j===i);try{if(sound&&i===j)s.player?.unMute();else s.player?.mute()}catch{};s.audio.textContent=(sound&&i===j)?"音声 ON":"消音"});renderList()}
-function setCamera(i,c){if(!c)return;const s=slots[i];if(s)destroy(s);
- const tile=el("article","tile"),screen=el("div","screen"),info=el("div","info"),left=el("div"),controls=el("div","tile-buttons");
+function setCamera(i,c,force=false){if(!c)return;const s=slots[i];if(s&&!force&&s.camera.id===c.id)return;const detailsOpen=!!s?.detailsOpen;if(s)destroy(s);
+ const tile=el("article","tile"),screen=el("div","screen"),info=el("div","info"),left=el("div","info-main"),controls=el("div","tile-buttons");
  const frame=el("iframe","player");frame.title=c.name+" YouTube プレイヤー";frame.allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen";frame.allowFullscreen=true;frame.referrerPolicy="strict-origin-when-cross-origin";
  const params=new URLSearchParams({autoplay:"1",mute:"1",playsinline:"1",enablejsapi:"1",rel:"0"});if(location.protocol.startsWith("http"))params.set("origin",location.origin);
  frame.src="https://www.youtube.com/embed/"+c.id+"?"+params;screen.append(frame);
- const st={camera:c,tile,frame,status:el("span","status","接続中…"),dead:false,clock:el("small"),weather:el("small","weather-line")};
- let title=el("h3","",c.name),meta=el("small","",cameraPlace(c)+" ｜ "+CATEGORIES[c.cat]+" ｜ "+c.provider),link=el("a","","配信元で見る");link.href="https://www.youtube.com/watch?v="+c.id;link.target="_blank";link.rel="noopener noreferrer";
- left.append(title,meta,st.clock,st.weather,st.status,document.createTextNode("　"),link);
+ const st={camera:c,tile,frame,status:el("span","status","接続中…"),dead:false,detailsOpen,clock:el("small"),weather:el("small","weather-line")};
+ let title=el("h3","",c.name),meta=el("small","",cameraPlace(c)),link=el("a","","配信元で見る");link.href="https://www.youtube.com/watch?v="+c.id;link.target="_blank";link.rel="noopener noreferrer";
+ const details=el("div","info-details");details.id="camera-details-"+i;
+ details.append(el("small","",CATEGORIES[c.cat]+" ｜ "+c.provider),st.clock,st.weather,link);
+ const toggle=btn("",()=>{st.detailsOpen=!st.detailsOpen;applyDetails()},"detail-toggle");
+ function applyDetails(){details.hidden=!st.detailsOpen;toggle.textContent=st.detailsOpen?"詳細 ▲":"詳細 ▼";toggle.setAttribute("aria-expanded",String(st.detailsOpen))}
+ toggle.setAttribute("aria-controls",details.id);st.details=details;st.detailToggle=toggle;applyDetails();
+ left.append(title,meta,st.status);
  st.fav=btn(favorites.has(c.id)?"★":"☆",()=>updateFavorite(c),"star"+(favorites.has(c.id)?" on":""));st.fav.setAttribute("aria-label","お気に入り");
  st.audio=btn("消音",()=>{if(!st.player){toast("音量はYouTubeプレイヤーで操作してください");return}sound=!(sound&&active===i);selectSlot(i);},"");
- const pick=btn("選択",()=>{selectSlot(i);if(innerWidth<=1024)$("catalog").classList.add("open")});const retry=btn("↻",()=>setCamera(i,c));retry.title="再接続";
- controls.append(pick,st.fav,st.audio,retry);info.append(left,controls);tile.append(screen,info);
+ const pick=btn("選択",()=>{selectSlot(i);if(innerWidth<=1024)$("catalog").classList.add("open")});const retry=btn("↻",()=>setCamera(i,c,true));retry.title="再接続";
+ controls.append(pick,st.fav,st.audio,retry,toggle);info.append(left,controls,details);tile.append(screen,info);
  if(s)s.tile.replaceWith(tile);else $("view").append(tile);slots[i]=st;recent=[c.id,...recent.filter(id=>id!==c.id)].slice(0,40);
  tile.classList.toggle("active",i===active);clock();renderList();updateWeather(st);
  if(api)attach(st);

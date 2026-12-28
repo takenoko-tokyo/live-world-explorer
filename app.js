@@ -1,7 +1,14 @@
 "use strict";
 const $=id=>document.getElementById(id);
 const store={get(k,f){try{return JSON.parse(localStorage.getItem("lwe."+k))??f}catch{return f}},set(k,v){try{localStorage.setItem("lwe."+k,JSON.stringify(v));window.lweSyncChanged?.(k,v)}catch{}}};
-let custom=store.get("custom",[]).filter(c=>c&&/^[\w-]{11}$/.test(c.id)), cameras=[...new Map([...seed,...custom].map(c=>[c.id,c])).values()], favorites=new Set(store.get("favorites",[])), slots=[], active=0, layout=1, favoriteOnly=false,tour=false,timer=null,deadline=0,sound=false,toastTimer;
+// Only developer-reviewed entries may be placed in this registry. No entry qualified in v0.17.
+const externalCatalog = Object.freeze([]);
+const externalById = new Map(externalCatalog.map(c=>[c.id,c]));
+function externalFor(c){return externalById.get(c?.id)}
+function isYoutube(c){return !externalFor(c)}
+function sourceMatch(c){const v=$("source-filter").value;return !v||(v==="youtube"?isYoutube(c):!!externalFor(c))}
+function sourceName(c){return isYoutube(c)?"YouTube":"YouTube以外"}
+let custom=store.get("custom",[]).filter(c=>c&&/^[\w-]{11}$/.test(c.id)), cameras=[...new Map([...seed,...custom,...externalCatalog].map(c=>[c.id,c])).values()], favorites=new Set(store.get("favorites",[])), slots=[], active=0, layout=1, favoriteOnly=false,tour=false,timer=null,deadline=0,sound=false,toastTimer;
 let api=false;
 let channels=store.get("channels",[]), health=store.get("health",{}), recent=[], channel="";
 if(!Array.isArray(channels))channels=[];if(!health||typeof health!=="object"||Array.isArray(health))health={};
@@ -29,7 +36,7 @@ function toast(msg){$("toast").textContent=msg;$("toast").style.display="block";
 const regions={asia:["中国","台湾","韓国","タイ","香港","シンガポール","インドネシア","フィリピン"],europe:["オランダ","オーストリア","チェコ","フィンランド","アイルランド","スロベニア","スイス","イタリア","イギリス","スペイン","アイスランド","ドイツ","クロアチア","ポルトガル","ノルウェー","フランス"],north:["アメリカ","カナダ"],latin:["パナマ","アルバ","ジャマイカ","キュラソー","シント・マールテン","ブラジル","イギリス領ケイマン諸島","メキシコ"],africa:["ナミビア","南アフリカ","ケニア","ボツワナ","タンザニア","ジンバブエ"],oceania:["オーストラリア","ニュージーランド"],middle:["イスラエル"]};
 function matchesRegion(c,region){return !region|| (region==="jp"?c.country==="日本":region==="other"?c.country!=="日本":(regions[region]||[]).includes(c.country))}
 function updateCountries(){let select=$("country"),prior=select.value,region=$("region").value;let countries=[...new Set(cameras.filter(c=>matchesRegion(c,region)).map(c=>c.country))].sort((a,b)=>a.localeCompare(b,"ja"));select.replaceChildren();let all=el("option","","すべての国・地域");all.value="";select.append(all);for(let c of countries){let o=el("option","",c);o.value=c;select.append(o)}select.value=region!=="jp"&&countries.includes(prior)?prior:"";select.hidden=region==="jp";updateJapanFilters();}
-function filtered(){let q=$("search").value.trim().toLowerCase(),cat=$("category").value,region=$("region").value,country=$("country").value;return cameras.filter(c=>dayMatch(c)&&channelMatch(c)&&searchCamera(c,q)&&(!cat||String(c.cat)===cat)&&matchesRegion(c,region)&&domesticMatch(c)&&(!country||c.country===country)&&(!favoriteOnly||favorites.has(c.id)))}
+function filtered(){let q=$("search").value.trim().toLowerCase(),cat=$("category").value,region=$("region").value,country=$("country").value;return cameras.filter(c=>sourceMatch(c)&&dayMatch(c)&&channelMatch(c)&&searchCamera(c,q)&&(!cat||String(c.cat)===cat)&&matchesRegion(c,region)&&domesticMatch(c)&&(!country||c.country===country)&&(!favoriteOnly||favorites.has(c.id)))}
 // Catalog order is a device-local preference, independent of tour order and Firebase.
 const CATALOG_ORDERS=["random","jp","overseas","region","new","favorite","original"];
 let catalogOrder=store.get("catalogOrder","random");
@@ -59,47 +66,49 @@ function orderedCameras(rows,mode=catalogOrder){
   }
  });
 }
-function startupCamera(){const c=orderedCameras(cameras,"random")[0];if(c)store.set("lastStartupCamera",c.id);return c}
+function startupCamera(){const eligible=orderedCameras(cameras.filter(isYoutube),"random"),last=store.get("lastStartupCamera","");const c=eligible.length>1&&eligible[0].id===last?eligible[1]:eligible[0];if(c)store.set("lastStartupCamera",c.id);return c}
 $("catalog-order").value=catalogOrder;
 $("catalog-order").onchange=()=>{const v=$("catalog-order").value;catalogOrder=CATALOG_ORDERS.includes(v)?v:"random";$("catalog-order").value=catalogOrder;store.set("catalogOrder",catalogOrder);$("results").scrollTop=0;renderList()};
 function updateFavorite(c){if(favorites.has(c.id))favorites.delete(c.id);else favorites.add(c.id);store.set("favorites",[...favorites]);renderList();slots.forEach(s=>{s.fav.textContent=favorites.has(s.camera.id)?"★":"☆";s.fav.classList.toggle("on",favorites.has(s.camera.id))})}
 function renderList(){
  const list=$("results"), prior=list.scrollTop; list.replaceChildren();
- let arr=orderedCameras(filtered());$("count").textContent=cameras.length+" カメラ候補";$("list-empty").hidden=arr.length>0;$("result-count").textContent=arr.length+" 件 ／ 全 "+cameras.length+" 件";
+ let arr=orderedCameras(filtered());$("count").textContent=cameras.length+" カメラ候補";$("list-empty").hidden=arr.length>0;$("list-empty").textContent=$("source-filter").value==="external"&&!externalCatalog.length?"YouTube以外のリアルタイム動画は、配信許可・再生条件を確認中です（登録0件）。":"条件に合うカメラがありません。";$("result-count").textContent=arr.length+" 件 ／ 全 "+cameras.length+" 件";
  for(let c of arr){let row=el("div","camera"+(slots[active]?.camera.id===c.id?" active":""));
-  let im=el("img","thumb");im.src="https://i.ytimg.com/vi/"+c.id+"/mqdefault.jpg";im.alt="";im.loading="lazy";im.onerror=()=>im.style.visibility="hidden";
-  let b=btn("",()=>{setCamera(active,c);if(innerWidth<=1024)$("catalog").classList.remove("open")},"camera-copy");
-  b.append(el("strong","",c.name),el("small","",cameraPlace(c)+" · "+CATEGORIES[c.cat]));
+  let im;if(isYoutube(c)){im=el("img","thumb");im.src="https://i.ytimg.com/vi/"+c.id+"/mqdefault.jpg";im.alt="";im.loading="lazy";im.onerror=()=>im.style.visibility="hidden"}else im=el("span","thumb external-thumb","LIVE");
+  let b=btn("",()=>{selectCameraFromList(c);if(innerWidth<=1024)$("catalog").classList.remove("open")},"camera-copy");
+  b.append(el("strong","",c.name),el("small","",cameraPlace(c)+" · "+CATEGORIES[c.cat]+" · "+sourceName(c)));
   let star=btn(favorites.has(c.id)?"★":"☆",()=>updateFavorite(c),"star"+(favorites.has(c.id)?" on":""));star.setAttribute("aria-label",c.name+" お気に入り");
   row.append(im,b,star);list.append(row);
  }list.scrollTop=prior;
 }
+function selectCameraFromList(c){const existing=slots.findIndex(s=>s.camera.id===c.id);if(existing>=0){selectSlot(existing);return}setCamera(active,c)}
 function status(s,txt,cls=""){s.status.textContent=txt;s.status.className="status "+cls}
 function destroy(s){if(!s)return;clearTimeout(s.wait);s.dead=true;try{s.player?.destroy()}catch{}}
-function selectSlot(i){if(i<0||i>=slots.length)return;active=i;slots.forEach((s,j)=>{s.tile.classList.toggle("active",j===i);try{if(sound&&i===j)s.player?.unMute();else s.player?.mute()}catch{};s.audio.textContent=(sound&&i===j)?"音声 ON":"消音"});renderList()}
+function selectSlot(i){if(i<0||i>=slots.length)return;active=i;slots.forEach((s,j)=>{s.tile.classList.toggle("active",j===i);try{if(sound&&i===j)s.player?.unMute();else s.player?.mute()}catch{};s.audio.textContent=isYoutube(s.camera)?((sound&&i===j)?"音声 ON":"消音"):"音声は配信元"});renderList()}
 function setCamera(i,c,force=false){if(!c)return;const s=slots[i];if(s&&!force&&s.camera.id===c.id)return;const detailsOpen=!!s?.detailsOpen;if(s)destroy(s);
  const tile=el("article","tile"),screen=el("div","screen"),info=el("div","info"),left=el("div","info-main"),controls=el("div","tile-buttons");
- const frame=el("iframe","player");frame.title=c.name+" YouTube プレイヤー";frame.allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen";frame.allowFullscreen=true;frame.referrerPolicy="strict-origin-when-cross-origin";
+ const ext=externalFor(c);
+ const frame=el("iframe","player");frame.title=ext?.title||c.name+" YouTube プレイヤー";frame.allow=ext?"fullscreen":"accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen";frame.allowFullscreen=true;frame.referrerPolicy="strict-origin-when-cross-origin";
  const params=new URLSearchParams({autoplay:"1",mute:"1",playsinline:"1",enablejsapi:"1",rel:"0"});if(location.protocol.startsWith("http"))params.set("origin",location.origin);
- frame.src="https://www.youtube.com/embed/"+c.id+"?"+params;screen.append(frame);
- const st={camera:c,tile,frame,status:el("span","status","接続中…"),dead:false,detailsOpen,clock:el("small"),weather:el("small","weather-line")};
- let title=el("h3","",c.name),meta=el("small","",cameraPlace(c)),link=el("a","","配信元で見る");link.href="https://www.youtube.com/watch?v="+c.id;link.target="_blank";link.rel="noopener noreferrer";
+ frame.src=ext?ext.embedUrl:"https://www.youtube.com/embed/"+c.id+"?"+params;screen.append(frame);if(ext&&tour)stopTour();
+ const st={camera:c,tile,frame,status:el("span","status",ext?"配信元のプレイヤーで再生・確認":"接続中…"),dead:false,detailsOpen,clock:el("small"),weather:el("small","weather-line")};
+ let title=el("h3","",c.name),meta=el("small","",cameraPlace(c)),link=el("a","","配信元で見る");link.href=ext?ext.sourceUrl:"https://www.youtube.com/watch?v="+c.id;link.target="_blank";link.rel="noopener noreferrer";
  const details=el("div","info-details");details.id="camera-details-"+i;
  details.append(el("small","",CATEGORIES[c.cat]+" ｜ "+c.provider),st.clock,st.weather,link);
  const toggle=btn("",()=>{st.detailsOpen=!st.detailsOpen;applyDetails()},"detail-toggle");
  function applyDetails(){details.hidden=!st.detailsOpen;toggle.textContent=st.detailsOpen?"詳細 ▲":"詳細 ▼";toggle.setAttribute("aria-expanded",String(st.detailsOpen))}
  toggle.setAttribute("aria-controls",details.id);st.details=details;st.detailToggle=toggle;applyDetails();
- left.append(title,meta,st.status);
+ left.append(title,meta,st.status);if(ext){const credit=el("a","external-credit",ext.credit);credit.href=ext.sourceUrl;credit.target="_blank";credit.rel="noopener noreferrer";left.append(credit,el("small","","外部サイトの映像です。再生・広告は配信元の仕様に従います。"))}
  st.fav=btn(favorites.has(c.id)?"★":"☆",()=>updateFavorite(c),"star"+(favorites.has(c.id)?" on":""));st.fav.setAttribute("aria-label","お気に入り");
- st.audio=btn("消音",()=>{if(!st.player){toast("音量はYouTubeプレイヤーで操作してください");return}sound=!(sound&&active===i);selectSlot(i);},"");
+ st.audio=btn(ext?"音声は配信元":"消音",()=>{if(ext){toast("音声は配信元のプレイヤーで操作してください");return}if(!st.player){toast("音量はYouTubeプレイヤーで操作してください");return}sound=!(sound&&active===i);selectSlot(i);},"");
  const pick=btn("選択",()=>{selectSlot(i);if(innerWidth<=1024)$("catalog").classList.add("open")});const retry=btn("↻",()=>setCamera(i,c,true));retry.title="再接続";
  controls.append(pick,st.fav,st.audio,retry,toggle);info.append(left,controls,details);tile.append(screen,info);
  if(s)s.tile.replaceWith(tile);else $("view").append(tile);slots[i]=st;recent=[c.id,...recent.filter(id=>id!==c.id)].slice(0,40);
  tile.classList.toggle("active",i===active);clock();renderList();updateWeather(st);
- if(api)attach(st);
- st.wait=setTimeout(()=>{if(!st.dead&&st.status.textContent==="接続中…")status(st,"プレイヤーで配信状態を確認")},12000);
+ if(api&&!ext)attach(st);
+ if(!ext)st.wait=setTimeout(()=>{if(!st.dead&&st.status.textContent==="接続中…")status(st,"プレイヤーで配信状態を確認")},12000);
 }
-function attach(s){if(s.dead||s.player)return;try{s.player=new YT.Player(s.frame,{events:{
+function attach(s){if(s.dead||s.player||!isYoutube(s.camera))return;try{s.player=new YT.Player(s.frame,{events:{
  onReady:e=>{if(s.dead)return;try{e.target.mute();e.target.playVideo()}catch{}status(s,"配信元プレイヤー準備完了")},
  onStateChange:e=>{if(s.dead)return;const n=e.data;if(n===1){recordHistory(s.camera);recordHealth(s.camera,"playing","再生成功");status(s,"再生中・ライブ表示はプレイヤーで確認","playing");clearTimeout(s.wait)}else if(n===0){recordHealth(s.camera,"ended","動画終了");status(s,"配信終了または動画終了","error");if(tour)skipFailed(s)}else if(n===2)status(s,"一時停止");else if(n===3)status(s,"読み込み中…");},
  onError:e=>{if(s.dead)return;recordHealth(s.camera,"error",String(e.data));status(s,"再生不可（"+e.data+"）・配信元で確認","error");if(tour)skipFailed(s)},
@@ -108,18 +117,19 @@ function attach(s){if(s.dead||s.player)return;try{s.player=new YT.Player(s.frame
 const failed=new Set();
 function skipFailed(s){failed.add(s.camera.id);let ix=slots.indexOf(s);if(ix<0)return;setTimeout(()=>{if(tour&&slots[ix]===s){let c=choose(ix,1,true,true);if(c)setCamera(ix,c);else{stopTour();toast("再生可能な候補を確認してください")}}},1500)}
 window.onYouTubeIframeAPIReady=()=>{api=true;slots.forEach(attach)};
-let script=el("script");script.src="https://www.youtube.com/iframe_api";script.async=true;script.onerror=()=>slots.forEach(s=>status(s,"プレイヤーで配信状態を確認"));document.head.append(script);
-function choose(i,dir=1,random=false,skip=false){let a=orderedCameras(filtered());if(skip)a=a.filter(c=>!failed.has(c.id));let current=slots[i]?.camera.id,occupied=new Set(slots.filter((s,j)=>j!==i).map(s=>s.camera.id));let avoid=a.filter(c=>c.id!==current&&!occupied.has(c.id));if(!avoid.length)avoid=a.filter(c=>c.id!==current);if(!avoid.length)return null;if(random){if($("order").value==="smart"){let fresh=avoid.filter(c=>!recent.includes(c.id));if(fresh.length)avoid=fresh;let daylight=avoid.filter(c=>{let h=localHour(c);return h>=7&&h<18});if(daylight.length&&channel!=="night"&&Math.random()<0.7)avoid=daylight}return avoid[Math.floor(Math.random()*avoid.length)]}let start=a.findIndex(c=>c.id===current);for(let j=1;j<=a.length;j++){let ix=(start<0?(dir>0?j-1:a.length-j):(start+j*dir+a.length*2)%a.length);let c=a[ix];if(avoid.includes(c))return c}return avoid[0]}
+let script=el("script");script.src="https://www.youtube.com/iframe_api";script.async=true;script.onerror=()=>slots.filter(s=>isYoutube(s.camera)).forEach(s=>status(s,"プレイヤーで配信状態を確認"));document.head.append(script);
+function choose(i,dir=1,random=false,skip=false){let a=orderedCameras(filtered());if(skip)a=a.filter(c=>isYoutube(c)&&!failed.has(c.id));let current=slots[i]?.camera.id,occupied=new Set(slots.filter((s,j)=>j!==i).map(s=>s.camera.id));let avoid=a.filter(c=>c.id!==current&&!occupied.has(c.id));if(!avoid.length)avoid=a.filter(c=>c.id!==current);if(!avoid.length)return null;if(random){if($("order").value==="smart"){let fresh=avoid.filter(c=>!recent.includes(c.id));if(fresh.length)avoid=fresh;let daylight=avoid.filter(c=>{let h=localHour(c);return h>=7&&h<18});if(daylight.length&&channel!=="night"&&Math.random()<0.7)avoid=daylight}return avoid[Math.floor(Math.random()*avoid.length)]}let start=a.findIndex(c=>c.id===current);for(let j=1;j<=a.length;j++){let ix=(start<0?(dir>0?j-1:a.length-j):(start+j*dir+a.length*2)%a.length);let c=a[ix];if(avoid.includes(c))return c}return avoid[0]}
 function move(dir,random=false){const c=choose(active,dir,random);if(c)setCamera(active,c);else toast("切り替え先のカメラがありません")}
 function setLayout(n){layout=n;active=Math.min(active,n-1);while(slots.length>n){let s=slots.pop();destroy(s);s.tile.remove()}while(slots.length<n){let i=slots.length;setCamera(i,choose(i,1,false)||cameras[i%cameras.length])}$("view").className="view layout"+n;document.querySelectorAll("[data-layout]").forEach(b=>b.classList.toggle("active",+b.dataset.layout===n));selectSlot(active)}
 function clock(){for(let s of slots)s.clock.textContent=localInfo(s.camera)}
 setInterval(()=>slots.forEach(updateWeather),900000);
 function schedule(){clearTimeout(timer);deadline=Date.now()+Number($("interval").value)*1000;timer=setTimeout(()=>{if(!tour)return;for(let i=0;i<slots.length;i++){let c=choose(i,1,$("order").value!=="sequence",true);if(c)setCamera(i,c)}schedule()},Number($("interval").value)*1000)}
 function stopTour(){tour=false;clearTimeout(timer);$("tour").textContent="▶ 開始";$("tour-status").textContent="停止中"}
-$("tour").onclick=()=>{if(tour){stopTour();return}if(!filtered().length){toast("カメラがありません");return}tour=true;failed.clear();for(let i=0;i<slots.length;i++){if(!filtered().some(c=>c.id===slots[i].camera.id)){let c=choose(i,1,$("order").value!=="sequence",true);if(c)setCamera(i,c)}}$("tour").textContent="■ 停止";schedule()};
+$("tour").onclick=()=>{if(tour){stopTour();return}if(!filtered().some(isYoutube)){toast("自動周遊できるカメラがありません");return}tour=true;failed.clear();for(let i=0;i<slots.length;i++){if(!isYoutube(slots[i].camera)||!filtered().some(c=>c.id===slots[i].camera.id)){let c=choose(i,1,$("order").value!=="sequence",true);if(c)setCamera(i,c)}}$("tour").textContent="■ 停止";schedule()};
 $("interval").onchange=()=>{if(tour)schedule()};
 setInterval(()=>{clock();if(tour){let s=Math.max(0,Math.ceil((deadline-Date.now())/1000));$("tour-status").textContent="次の切り替えまで "+Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}},1000);
 CATEGORIES.forEach((c,i)=>{for(let id of ["category","add-cat"]){let o=el("option","",c);o.value=i;$(id).append(o)}});
+$("source-filter").onchange=()=>{if(tour&&!filtered().some(isYoutube))stopTour();renderList()};
 $("search").oninput=renderList;$("category").onchange=renderList;$("region").onchange=()=>{updateCountries();renderList()};$("country").onchange=()=>{if($("country").value==="日本"){$("region").value="jp";updateCountries()}renderList()};$("jp-area").onchange=()=>{updateJapanFilters();renderList()};$("jp-pref").onchange=renderList;
 $("favorites").onclick=()=>{favoriteOnly=!favoriteOnly;$("favorites").setAttribute("aria-pressed",favoriteOnly);renderList()};
 $("prev").onclick=()=>move(-1);$("next").onclick=()=>move(1);$("shuffle").onclick=()=>move(1,true);
@@ -143,4 +153,4 @@ $("preset-open").onclick=()=>{showPresets();$("preset-dialog").showModal()};$("p
 updateCountries();refreshChannels();setCamera(0,startupCamera());renderList();
 if("serviceWorker"in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).catch(()=>{});
 
-window.lweApplySync=(k,v)=>{if(k==="favorites"){favorites=new Set(v);slots.forEach(s=>{s.fav.textContent=favorites.has(s.camera.id)?"★":"☆";s.fav.classList.toggle("on",favorites.has(s.camera.id))})}if(k==="custom"){custom=v;cameras=[...new Map([...seed,...custom].map(c=>[c.id,c])).values()];updateCountries()}if(k==="channels"){channels=v;refreshChannels()}if(k==="history"){history=v;if($("history-dialog").open)showHistory()}if(k==="presets"){presets=v;if($("preset-dialog").open)showPresets()}renderList()};
+window.lweApplySync=(k,v)=>{if(k==="favorites"){favorites=new Set(v);slots.forEach(s=>{s.fav.textContent=favorites.has(s.camera.id)?"★":"☆";s.fav.classList.toggle("on",favorites.has(s.camera.id))})}if(k==="custom"){custom=v;cameras=[...new Map([...seed,...custom,...externalCatalog].map(c=>[c.id,c])).values()];updateCountries()}if(k==="channels"){channels=v;refreshChannels()}if(k==="history"){history=v;if($("history-dialog").open)showHistory()}if(k==="presets"){presets=v;if($("preset-dialog").open)showPresets()}renderList()};

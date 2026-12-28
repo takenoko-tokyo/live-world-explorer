@@ -6,7 +6,7 @@ const MAP_WORLD=[[ -62,-180],[82,180]];
 const MAP_JAPAN=[[24,122],[46,146]];
 function mapFilter(){let q=$("map-search").value.trim().toLowerCase().split(/\s+/).filter(Boolean),r=$("map-region").value,cat=$("map-category").value;return cameras.filter(c=>matchesRegion(c,r)&&(!cat||String(c.cat)===cat)&&(!mapFavoriteOnly||favorites.has(c.id))&&domesticMatch(c,"map-")&&searchCamera(c,q.join(" ")))}
 function groupMapPoints(rows,project,radius=42){let groups=[];for(let c of rows){let coords=cameraCoordinates(c);if(!coords)continue;const p=project(coords);if(!Number.isFinite(p.x)||!Number.isFinite(p.y))continue;let g=groups.find(a=>Math.hypot(a.x-p.x,a.y-p.y)<=radius);if(!g){g={x:p.x,y:p.y,rows:[]};groups.push(g)}g.rows.push(c);const n=g.rows.length;g.x+=(p.x-g.x)/n;g.y+=(p.y-g.y)/n;}return groups}
-function mapSelectCamera(c){if(tour)stopTour();setCamera(active,c);$("map-dialog").close();toast(c.name+" を再生")}
+function mapSelectCamera(c){if(tour)stopTour();selectCameraFromList(c);$("map-dialog").close();toast(c.name+" を選択")}
 function renderMapResults(rows,title){let list=$("map-camera-results");list.replaceChildren();$("map-result-title").textContent=title;$("map-result-count").textContent=rows.length+"件";for(let c of rows){let b=btn("",()=>mapSelectCamera(c),"map-camera-row");let thumb=el("span","map-category-chip",MAP_ICONS[c.cat]||"●");thumb.style.background=MAP_COLORS[c.cat]||"#56718b";let copy=el("span","map-camera-text");copy.append(el("strong","",c.name),el("small","",cameraPlace(c)+" · "+(CATEGORIES[c.cat]||"")));let play=el("span","map-play","▶");b.append(thumb,copy,play);list.append(b)}if(!rows.length)list.append(el("p","muted","該当するカメラがありません。"))}
 function drawMapPins(){
  if(!liveMap||!markerLayer)return;markerLayer.clearLayers();

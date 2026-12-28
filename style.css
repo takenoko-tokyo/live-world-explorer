@@ -74,3 +74,5 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 .sync-actions{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
 .sync-actions button{font-size:12px;padding:6px 10px;min-height:36px}
 @media(max-width:1024px){.sync-actions button{min-height:44px}}
+
+#source-filter{width:100%;min-width:0}.external-thumb{display:grid;place-items:center;color:var(--accent);font-size:12px}.external-credit{display:block}

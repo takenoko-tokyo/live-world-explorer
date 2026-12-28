@@ -63,3 +63,14 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 .catalog-order-row span{font-size:12px;white-space:nowrap}
 .catalog-order-row select{flex:1;min-width:0;width:100%;min-height:36px}
 @media(max-width:1024px){.catalog-order-row select{min-height:44px}}
+
+/* Sync diagnostics: narrow-screen friendly, no player changes. */
+#sync-dialog{max-height:90dvh;overflow-y:auto;width:min(560px,calc(100vw - 24px));box-sizing:border-box}
+.sync-items{display:grid;gap:7px;margin:10px 0}
+.sync-row{display:grid;gap:4px;border:1px solid var(--edge);border-radius:8px;padding:8px;overflow-wrap:anywhere}
+.sync-row-head{display:flex;justify-content:space-between;gap:12px;align-items:center}
+.sync-row-head span{font-size:12px;color:var(--muted)}
+.sync-row small{display:block;color:var(--muted)}
+.sync-actions{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.sync-actions button{font-size:12px;padding:6px 10px;min-height:36px}
+@media(max-width:1024px){.sync-actions button{min-height:44px}}

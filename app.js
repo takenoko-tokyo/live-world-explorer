@@ -87,7 +87,7 @@ function saveChannel(){let name=$("channel-name").value.trim(),ids=$("channel-it
 function el(tag,cls,txt){const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n}
 function btn(txt,fn,cls){const b=el("button",cls,txt);b.type="button";b.onclick=fn;return b}
 function toast(msg){$("toast").textContent=msg;$("toast").style.display="block";clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").style.display="none",2600)}
-const regions={asia:["中国","台湾","韓国","タイ","香港","シンガポール","インドネシア","フィリピン"],europe:["オランダ","オーストリア","チェコ","フィンランド","アイルランド","スロベニア","スイス","イタリア","イギリス","スペイン","アイスランド","ドイツ","クロアチア","ポルトガル","ノルウェー","フランス"],north:["アメリカ","カナダ"],latin:["パナマ","アルバ","ジャマイカ","キュラソー","シント・マールテン","ブラジル","イギリス領ケイマン諸島","メキシコ"],africa:["ナミビア","南アフリカ","ケニア","ボツワナ","タンザニア","ジンバブエ"],oceania:["オーストラリア","ニュージーランド"],middle:["イスラエル"]};
+const regions={asia:["中国","台湾","韓国","タイ","香港","シンガポール","インドネシア","フィリピン"],europe:["オランダ","オーストリア","チェコ","フィンランド","アイルランド","スロベニア","スイス","イタリア","イギリス","スペイン","アイスランド","ドイツ","クロアチア","ポルトガル","ノルウェー","フランス","スウェーデン","ギリシャ"],north:["アメリカ","カナダ"],latin:["パナマ","アルバ","ジャマイカ","キュラソー","シント・マールテン","ブラジル","イギリス領ケイマン諸島","メキシコ"],africa:["ナミビア","南アフリカ","ケニア","ボツワナ","タンザニア","ジンバブエ"],oceania:["オーストラリア","ニュージーランド"],middle:["イスラエル"]};
 function matchesRegion(c,region){return !region|| (region==="jp"?c.country==="日本":region==="other"?c.country!=="日本":(regions[region]||[]).includes(c.country))}
 function updateCountries(){let select=$("country"),prior=select.value,region=$("region").value;let countries=[...new Set(cameras.filter(c=>matchesRegion(c,region)).map(c=>c.country))].sort((a,b)=>a.localeCompare(b,"ja"));select.replaceChildren();let all=el("option","","すべての国・地域");all.value="";select.append(all);for(let c of countries){let o=el("option","",c);o.value=c;select.append(o)}select.value=region!=="jp"&&countries.includes(prior)?prior:"";select.hidden=region==="jp";updateJapanFilters();}
 function filtered(){let q=$("search").value.trim().toLowerCase(),cat=$("category").value,region=$("region").value,country=$("country").value;return cameras.filter(c=>sourceMatch(c)&&dayMatch(c)&&channelMatch(c)&&searchCamera(c,q)&&(!cat||String(c.cat)===cat)&&matchesRegion(c,region)&&domesticMatch(c)&&(!country||c.country===country)&&(!favoriteOnly||favorites.has(c.id)))}
@@ -132,6 +132,7 @@ function renderList(){
   let b=btn("",()=>{selectCameraFromList(c);if(immersive||innerWidth<=1024)$("catalog").classList.remove("open")},"camera-copy");
   b.append(el("strong","",c.name),el("small","",cameraPlace(c)+" · "+CATEGORIES[c.cat]+" · "+sourceName(c)));
   if(blocked(c))b.append(el("small","health-warning",healthReason(health[c.id])));
+  else if(c.pendingPlayback&&!health[c.id]?.lastSuccess)b.append(el("small","health-warning","実再生未確認"));
   let star=btn(favorites.has(c.id)?"★":"☆",()=>updateFavorite(c),"star"+(favorites.has(c.id)?" on":""));star.setAttribute("aria-label",c.name+" お気に入り");
   row.append(im,b,star);list.append(row);
  }list.scrollTop=prior;
